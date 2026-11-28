@@ -69,7 +69,6 @@ Use `uip` CLI commands, not hand-written REST calls.
 ```
 /                                   # repo root
 ├── AGENTS.md                       # this file
-├── SplitSentinel_Build_Plan.md     # full plan (product/background)
 ├── .gitignore                      # excludes .venv/, SmokeTest/, secrets
 ├── SplitSentinel/                  # UiPath solution (uip solution init "SplitSentinel")
 │   ├── SplitSentinel.uipx
@@ -99,10 +98,12 @@ Use `uip` CLI commands, not hand-written REST calls.
 │   └── policy/procurement-policy.md
 ├── dummy-erp/                      # "Open ERP": separate Coded Web App that creates PRs (form + CSV); NOT in the solution
 ├── templates/notifications.md
-└── docs/
+└── docs/                           # git-ignored except the tracked files below
     ├── architecture.mmd
+    ├── architecture.png
     ├── claude-code-log.md
-    └── evaluation-results.md
+    ├── evaluation-results.md
+    └── SplitSentinel_Build_Plan.md # full plan (product/background); local only, not in the repo
 ```
 
 `SmokeTest/` is a throwaway smoke-test solution. It's git-ignored; don't build on it.
