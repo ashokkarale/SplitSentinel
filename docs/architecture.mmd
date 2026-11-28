@@ -1,34 +1,43 @@
-flowchart TD
-    REQ([Requester submits PR]) --> DF[(Data Fabric<br/>PurchaseRequisition)]
-    DF -- record event --> T0
+%% SplitSentinel architecture (v1.0.6). Rendered version: docs/architecture.png
+flowchart LR
+    ERP([Open ERP<br/>Coded Web App]) -- insert PR --> DF[(Data Fabric<br/>PurchaseRequisition, ApprovalMatrix,<br/>Employee, Vendor, BlanketPO, SplitCase)]
+    DF -- record-created event --> T0
+    MAN([Manual run<br/>requisitionId, whatIf]) --> T0
 
     subgraph FLOW[Maestro Automate Flow: SplitSentinel]
-        T0[Trigger: PR submitted] --> IDEM{SplitCase exists<br/>for this PR?}
-        IDEM -- yes --> ENDSKIP([End: skipped])
-        IDEM -- no --> LOAD[Load context<br/>PR, approval matrix, PRs last 90 days,<br/>requester, vendor, blanket POs<br/>retry x3]
-        LOAD -- failed --> HOLD[Unverified hold<br/>fail closed]
-        LOAD --> RULES[Rule engine script<br/>score 0-100 + patterns]
-        RULES --> LOW{score < 30?}
-        LOW -- yes --> REL[Release PR]
-        LOW -- no --> AGENT[Inline agent<br/>split judgement]
-        AGENT --> VAL[Validate agent output<br/>ids, amount, tier; retry once]
-        VAL --> GATE{Gateway + guardrail}
+        T0[1 Resolve run] --> SUB{Submitted?<br/>case exists?}
+        SUB -- not submitted / duplicate --> SKIP([End: skipped])
+        SUB -- check --> LOAD[2 Load context<br/>PRs, matrix, people, vendors, blanket POs]
+        LOAD -- reference data empty --> HOLD[Unverified hold]
+        LOAD --> RULES[3 Rule engine<br/>11 signals, score 0-100]
+        RULES -- script error --> REVIEW
+        RULES -- score < 30 --> REL[Release]
+        RULES -- score >= 30 --> AGENT[4 AI agent<br/>Claude Sonnet 4.6, policy in prompt]
+        AGENT --> VAL[5 Validate<br/>ids, amount, tier vs data]
+        VAL -- invalid --> RETRY[Agent retry<br/>with the errors] --> VAL2{valid?}
+        VAL2 -- no --> REVIEW
+        VAL2 -- yes --> GATE
+        VAL --> GATE{6 Guardrail}
         GATE -- NOT_SPLIT + exception, score < 60 --> REL
-        GATE -- LIKELY_SPLIT, ask requester --> JUST[Requester justification<br/>quick form, 24h]
-        JUST --> AGENT2[Agent re-evaluation] --> GATE2{Gateway}
+        GATE -- mixed evidence --> ASK[Ask the requester<br/>Action App SplitSentinelExplain]
+        ASK -- Merge my PRs --> CONS[Consolidate]
+        ASK -- explanation --> REJ2[Agent re-judges once] --> GATE2{Guardrail}
         GATE2 -- clear --> REL
         GATE2 -- otherwise --> REVIEW
-        GATE -- SPLIT / LIKELY_SPLIT / FAILED /<br/>score >= 60 --> REVIEW[Approver review<br/>Action Center quick form<br/>assigned to combined tier, 48h SLA]
-        REVIEW -- CONSOLIDATE --> CONS[Consolidate PRs]
-        REVIEW -- APPROVE_SEPARATE / FALSE_POSITIVE --> REL
-        REVIEW -- REJECT --> REJ[Reject PRs]
-        REVIEW -- timeout --> ESC[Escalate one tier]
-        REL --> AUDIT
-        CONS --> AUDIT
-        REJ --> AUDIT
-        ESC --> AUDIT
-        HOLD --> AUDIT
-        AUDIT[Write SplitCase<br/>audit record + runLog] --> MAIL[Email notification<br/>Gmail, retry x2]
+        GATE -- SPLIT / LIKELY_SPLIT / score >= 60 --> REVIEW[Approver review<br/>combined amount's tier<br/>Action App SplitSentinelReview]
+        REVIEW -- Merge PRs --> CONS
+        REVIEW -- Keep separate / Not a split --> REL
+        REVIEW -- Reject --> REJ[Reject]
+        REVIEW -- unknown answer --> HOLD2[On hold]
+        REL --> APPLY
+        CONS --> APPLY
+        REJ --> APPLY
+        HOLD --> APPLY
+        HOLD2 --> APPLY
+        APPLY[7 Update every PR] --> AUDIT[8 SplitCase audit record + run log]
+        AUDIT --> MAIL[9 Gmail draft to requester<br/>skipped on what-if; failure logged]
     end
 
+    APPLY -. write .-> DF
+    AUDIT -. write .-> DF
     MAIL --> DONE([End])
